@@ -192,7 +192,7 @@ function header() {
   return h("header", { class: "hdr" }, h("div", { class: "wrap" },
     h("div", {},
       h("div", { class: "eyebrow" }, "PSYCHIATRIC PHARMACOTHERAPY LITERATURE MONITOR"),
-      h("h1", { class: "ttl" }, h("a", { href: "#", style: { color: "inherit", textDecoration: "none" }, onclick: e => { e.preventDefault(); if (state.view !== "list") backToList(); } }, "精神科薬物療法 最新論文レビュー")),
+      h("h1", { class: "ttl" }, h("a", { href: "#", style: { color: "inherit", textDecoration: "none" }, onclick: e => { e.preventDefault(); if (state.view !== "list") backToList(); } }, h("span", { class: "nw" }, "精神科薬物療法"), " ", h("span", { class: "nw" }, "最新論文レビュー"))),
       h("div", { class: "sub" }, "精神科病院薬剤師のための PubMed自動収集 × Gemini AI解析")),
     h("div", { class: "hbtns" },
       h("button", { class: "hbtn", "aria-label": "保存した論文", onclick: () => openFavorites() }, h("span", {}, "☆ 保存"), h("span", { class: "n" }, state.favoriteIds.length)))
