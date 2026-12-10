@@ -1,0 +1,5 @@
+__pycache__/
+*.log
+run_eval.sh
+daily_update.sh
+eval.log

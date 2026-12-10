@@ -1,0 +1,63 @@
+name: 毎日の論文収集と評価
+on:
+  schedule:
+    - cron: "0 9 * * *"   # 毎日18:00（日本時間）
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "評価する最大件数（1日の上限の目安は90件）"
+        default: "90"
+      days:
+        description: "PubMedを収集する日数（初回は30）"
+        default: "7"
+permissions:
+  contents: write
+concurrency: daily-update
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install httpx
+      - name: PubMedの新着を収集
+        run: python -u collector.py --days "${{ github.event.inputs.days || '7' }}" --no-eval
+      - name: APIキーを確認
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "::error::GEMINI_API_KEY が未設定です。Settings → Secrets and variables → Actions で登録してください。"
+            exit 1
+          fi
+          code=$(curl -s -o key.log -w "%{http_code}" -H "x-goog-api-key: $GEMINI_API_KEY" "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1")
+          if [ "$code" != "200" ]; then
+            echo "::error::GeminiのAPIキーが無効です（HTTP $code）。キーを確認して登録し直してください。"
+            head -c 300 key.log; exit 1
+          fi
+          rm -f key.log
+      - name: Geminiで評価
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -o pipefail
+          python -c "import sqlite3; c=sqlite3.connect('data.db'); c.execute(\"update papers set eval_status='pending' where eval_status='error' and (eval_error like '%400%' or eval_error like '%403%' or eval_error like '%429%' or eval_error like '%50%' or eval_error like '%timeout%')\"); c.commit()"
+          rc=0
+          timeout 3600 python -u collector.py --eval-only --limit "${{ github.event.inputs.limit || '90' }}" 2>&1 | tee eval.log || rc=$?
+          if [ "$rc" = "2" ]; then echo "::error::GeminiのAPIキーが無効か、権限がありません"; exit 1; fi
+          echo "評価の終了コード: $rc"
+      - name: サイト用データを書き出し
+        if: ${{ !cancelled() }}
+        run: python export.py
+      - name: 変更をコミット
+        if: ${{ !cancelled() }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898699+github-actions[bot]@users.noreply.github.com"
+          git add data.db static/data
+          git diff --cached --quiet && echo "変更なし" && exit 0
+          git commit -m "データ更新 $(date -u +%F)"
+          git push
